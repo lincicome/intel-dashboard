@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intel Political Premium Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+  :root {
+    --ink:        #0f0f0f;
+    --paper:      #f8f7f4;
+    --rule:       #d4d0c8;
+    --rule-light: #e8e5de;
+    --muted:      #7a7670;
+    --red:        #c0281f;
+    --red-fill:   rgba(192, 40, 31, 0.12);
+    --red-fill2:  rgba(192, 40, 31, 0.06);
+    --blue:       #1a3a5c;
+    --mono:       'IBM Plex Mono', monospace;
+    --sans:       'IBM Plex Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* ── MASTHEAD ── */
+  .masthead {
+    border-top: 3px solid var(--ink);
+    padding: 18px 40px 14px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .masthead-left { display: flex; flex-direction: column; gap: 2px; }
+  .masthead-eyebrow {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .masthead-title {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .masthead-title span { color: var(--red); }
+  .masthead-right {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.7;
+  }
+  .masthead-rule {
+    height: 1px;
+    background: var(--ink);
+    margin: 0 40px;
+  }
+
+  /* ── HERO STATS ── */
+  .hero {
+    padding: 24px 40px 20px;
+    display: grid;
+    grid-template-columns: 1fr 1px 1fr 1px 1fr 1px 1fr;
+    gap: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .hero-divider {
+    background: var(--rule);
+    width: 1px;
+    margin: 0 28px;
+    align-self: stretch;
+  }
+  .stat { display: flex; flex-direction: column; gap: 4px; }
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .stat-value {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .stat-value.red { color: var(--red); }
+  .stat-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* ── LOADING / ERROR ── */
+  .loading-state {
+    padding: 80px 40px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .loading-state .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid var(--rule);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 10px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── MAIN CHART AREA ── */
+  .chart-section {
+    padding: 28px 40px 8px;
+  }
+  .chart-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .chart-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .chart-legend {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .legend-swatch {
+    width: 20px; height: 2px;
+    flex-shrink: 0;
+  }
+  .legend-swatch.actual { background: var(--ink); }
+  .legend-swatch.counterfactual { background: var(--muted); border-top: 1px dashed var(--muted); height: 0; border-width: 1.5px; }
+  .legend-swatch.gap { background: var(--red-fill); border: 1px solid var(--red); height: 12px; width: 12px; }
+
+  .chart-wrap {
+    position: relative;
+    height: 340px;
+  }
+
+  /* ── LOWER PANEL: premium over time ── */
+  .premium-section {
+    padding: 8px 40px 28px;
+    border-top: 1px solid var(--rule-light);
+    margin-top: 12px;
+  }
+  .premium-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-top: 16px;
+  }
+  .premium-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+  .premium-wrap {
+    position: relative;
+    height: 140px;
+  }
+
+  /* ── METHODOLOGY NOTE ── */
+  .methodology {
+    margin: 0 40px 32px;
+    padding: 16px 20px;
+    border-left: 3px solid var(--rule);
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  .methodology strong { color: var(--ink); font-weight: 500; }
+  .methodology a { color: var(--blue); text-decoration: none; border-bottom: 1px solid var(--rule); }
+  .methodology a:hover { border-color: var(--blue); }
+
+  /* ── EVENTS TABLE ── */
+  .events-section {
+    margin: 0 40px 40px;
+    border-top: 1px solid var(--rule);
+    padding-top: 20px;
+  }
+  .events-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .events-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .events-table th {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    padding: 0 12px 8px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .events-table td {
+    padding: 7px 12px 7px 0;
+    border-bottom: 1px solid var(--rule-light);
+    vertical-align: top;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .events-table td:first-child { color: var(--muted); white-space: nowrap; }
+  .events-table td.premium-cell { color: var(--red); font-weight: 600; }
+  .events-table tr:last-child td { border-bottom: none; }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--rule);
+    padding: 14px 40px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  @media (max-width: 700px) {
+    .masthead, .hero, .chart-section, .premium-section,
+    .methodology, .events-section, footer {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+    .hero { grid-template-columns: 1fr 1fr; gap: 20px; }
+    .hero-divider { display: none; }
+    .stat-value { font-size: 22px; }
+    .masthead { flex-direction: column; gap: 8px; }
+    .masthead-right { text-align: left; }
+    .chart-wrap { height: 260px; }
+    .premium-wrap { height: 110px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- MASTHEAD -->
+<header class="masthead">
+  <div class="masthead-left">
+    <div class="masthead-eyebrow">Cato Institute · Capital Misallocation Monitor</div>
+    <h1 class="masthead-title">Intel <span>Political Premium</span> Tracker</h1>
+  </div>
+  <div class="masthead-right" id="update-time">
+    Loading market data…
+  </div>
+</header>
+<div class="masthead-rule"></div>
+
+<!-- HERO STATS -->
+<section class="hero" id="hero-stats">
+  <div class="stat">
+    <div class="stat-label">INTC Price (live)</div>
+    <div class="stat-value" id="stat-price">—</div>
+    <div class="stat-sub" id="stat-price-sub">current</div>
+  </div>
+  <div class="hero-divider"></div>
+  <div class="stat">
+    <div class="stat-label">Counterfactual Price</div>
+    <div class="stat-value" id="stat-cf">—</div>
+    <div class="stat-sub">if INTC tracked SOX ex-Intel from Aug 6 '25</div>
+  </div>
+  <div class="hero-divider"></div>
+  <div class="stat">
+    <div class="stat-label">Market Cap Today</div>
+    <div class="stat-value" id="stat-mktcap">—</div>
+    <div class="stat-sub" id="stat-mktcap-sub">USD billions</div>
+  </div>
+  <div class="hero-divider"></div>
+  <div class="stat">
+    <div class="stat-label">Political Premium</div>
+    <div class="stat-value red" id="stat-premium">—</div>
+    <div class="stat-sub" id="stat-premium-pct">estimated govt-driven mkt cap</div>
+  </div>
+</section>
+
+<!-- LOADING STATE -->
+<div class="loading-state" id="loading">
+  <span class="spinner"></span> Fetching INTC and SOXX data…
+</div>
+
+<!-- MAIN CHART -->
+<section class="chart-section" id="chart-section" style="display:none">
+  <div class="chart-header">
+    <div class="chart-title">INTC Actual vs. Counterfactual Price (Aug 6, 2025 → present)</div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-swatch actual"></div>INTC actual</div>
+      <div class="legend-item"><div class="legend-swatch counterfactual"></div>SOX ex-Intel counterfactual</div>
+      <div class="legend-item"><div class="legend-swatch gap"></div>Political premium</div>
+    </div>
+  </div>
+  <div class="chart-wrap">
+    <canvas id="priceChart"></canvas>
+  </div>
+</section>
+
+<!-- PREMIUM CHART -->
+<section class="premium-section" id="premium-section" style="display:none">
+  <div class="premium-header">
+    <div class="premium-title">Political premium (market cap, $B) — daily</div>
+  </div>
+  <div class="premium-wrap">
+    <canvas id="premiumChart"></canvas>
+  </div>
+</section>
+
+<!-- METHODOLOGY -->
+<aside class="methodology" id="methodology-note" style="display:none">
+  <strong>Methodology.</strong>
+  Baseline: INTC closing price on <strong>Aug 6, 2025</strong> ($19.25) — the last trading day before Sen. Tom Cotton's letter to Intel's board and Trump's resignation demand for CEO Lip-Bu Tan triggered the political event chain that led to the U.S. government's 10% equity stake (announced Aug 22, 2025 at $20.47/share).
+  The <em>counterfactual price</em> is what INTC would trade at today had it merely matched the return of the <strong>SOX ex-Intel index</strong> — approximated by stripping Intel's daily contribution from the SOXX ETF (iShares), using a weight interpolated from ~3% (Aug 2025, when INTC was a small fraction of the index) to ~6.1% (current).
+  <em>Political premium</em> = (actual price − counterfactual price) × ~4.88B diluted shares.
+  <strong>Caveats:</strong> Intel's fundamentals have also improved under Tan's tenure; this estimate does not attempt to disentangle operational improvement from political inflation. The SOX ex-Intel construction is an approximation. Today's figure is elevated by the Trump/Apple chip deal announcement (June 18, 2026), which is itself a further political catalyst. All figures should be treated as illustrative order-of-magnitude estimates.
+  <br><br>
+  Source: Yahoo Finance via yfinance. Built for
+  <a href="https://www.cato.org" target="_blank">Cato Institute</a> /
+  <a href="https://thedispatch.com/newsletter/capitolism" target="_blank">Capitolism</a>.
+</aside>
+
+<!-- EVENTS TABLE -->
+<section class="events-section" id="events-section" style="display:none">
+  <div class="events-title">Political Event Log</div>
+  <table class="events-table" id="events-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Event</th>
+        <th>INTC on day</th>
+        <th>Political premium on day</th>
+      </tr>
+    </thead>
+    <tbody id="events-tbody"></tbody>
+  </table>
+</section>
+
+<footer>
+  <span>Data: Yahoo Finance · INTC, SOXX · Refreshed every 5 min during market hours</span>
+  <span id="footer-updated">—</span>
+</footer>
+
+<script>
+// ── Chart.js registration ───────────────────────────────────────────────────
+Chart.register(ChartDataLabels || {});
+
+const fmt = {
+  usd:  v => v == null ? '—' : '$' + v.toFixed(2),
+  B:    v => v == null ? '—' : '$' + Math.round(v) + 'B',
+  pct:  v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%',
+  date: s => {
+    const d = new Date(s + 'T12:00:00Z');
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
+  },
+};
+
+let priceChart = null;
+let premiumChart = null;
+
+async function loadData() {
+  try {
+    const resp = await fetch('/api/data');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    render(data);
+  } catch (err) {
+    document.getElementById('loading').innerHTML =
+      `<span style="color:#c0281f">Error loading data: ${err.message}.<br>
+       Check that the /api/data endpoint is deployed and responding.</span>`;
+  }
+}
+
+function render(data) {
+  document.getElementById('loading').style.display = 'none';
+  ['chart-section','premium-section','methodology-note','events-section'].forEach(id => {
+    document.getElementById(id).style.display = '';
+  });
+
+  const { series, events, latest, updated_utc } = data;
+
+  // ── Hero stats ────────────────────────────────────────────────────────────
+  document.getElementById('stat-price').textContent   = fmt.usd(latest.actual_price);
+  document.getElementById('stat-cf').textContent      = fmt.usd(latest.counterfactual_price);
+  document.getElementById('stat-mktcap').textContent  = fmt.B(latest.actual_mktcap_B);
+  document.getElementById('stat-premium').textContent = fmt.B(latest.political_premium_B);
+
+  const pctPremium = latest.actual_mktcap_B
+    ? ((latest.political_premium_B / latest.actual_mktcap_B) * 100).toFixed(0)
+    : null;
+  document.getElementById('stat-premium-pct').textContent =
+    pctPremium ? `${pctPremium}% of current market cap` : 'estimated govt-driven mkt cap';
+
+  const ts = new Date(updated_utc);
+  const tsStr = ts.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
+  document.getElementById('update-time').innerHTML = `Updated ${tsStr} ET`;
+  document.getElementById('footer-updated').textContent = `Last updated: ${tsStr} ET`;
+
+  // ── Prepare chart data ────────────────────────────────────────────────────
+  const labels    = series.map(d => d.date);
+  const actual    = series.map(d => d.actual_price);
+  const cf        = series.map(d => d.counterfactual_price);
+  const premium   = series.map(d => d.political_premium_B);
+
+  // Build annotation objects for political events
+  const annotations = {};
+  events.forEach((ev, i) => {
+    const idx = labels.indexOf(ev.date);
+    // find closest date if exact not in series
+    let useDate = ev.date;
+    if (idx === -1) {
+      // find closest
+      let best = null, bestDiff = Infinity;
+      labels.forEach(l => {
+        const diff = Math.abs(new Date(l) - new Date(ev.date));
+        if (diff < bestDiff) { bestDiff = diff; best = l; }
+      });
+      useDate = best;
+    }
+    annotations[`event${i}`] = {
+      type: 'line',
+      scaleID: 'x',
+      value: useDate,
+      borderColor: 'rgba(120,110,100,0.35)',
+      borderWidth: 1,
+      borderDash: [3, 3],
+      label: {
+        display: true,
+        content: ev.label.replace(/\\n/g, '\n').split('\n'),
+        position: ev.side === 'above' ? '5%' : '85%',
+        backgroundColor: 'rgba(248,247,244,0.92)',
+        color: '#7a7670',
+        font: { family: "'IBM Plex Mono', monospace", size: 9 },
+        padding: { x: 4, y: 3 },
+        borderRadius: 0,
+      },
+    };
+  });
+
+  // ── Price chart ────────────────────────────────────────────────────────────
+  const priceCtx = document.getElementById('priceChart').getContext('2d');
+
+  if (priceChart) priceChart.destroy();
+  priceChart = new Chart(priceCtx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'INTC actual',
+          data: actual,
+          borderColor: '#0f0f0f',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.1,
+          fill: false,
+          order: 1,
+        },
+        {
+          label: 'SOX ex-Intel counterfactual',
+          data: cf,
+          borderColor: '#a09890',
+          borderWidth: 1.5,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          tension: 0.1,
+          fill: false,
+          order: 2,
+        },
+        // Invisible fill helper for the gap shading
+        {
+          label: '_gap_top',
+          data: actual,
+          borderWidth: 0,
+          pointRadius: 0,
+          fill: '+1',
+          backgroundColor: 'rgba(192, 40, 31, 0.10)',
+          tension: 0.1,
+          order: 3,
+        },
+        {
+          label: '_gap_bot',
+          data: cf,
+          borderWidth: 0,
+          pointRadius: 0,
+          fill: false,
+          tension: 0.1,
+          order: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15,15,15,0.92)',
+          titleFont: { family: "'IBM Plex Mono'", size: 10 },
+          bodyFont:  { family: "'IBM Plex Mono'", size: 11 },
+          padding: 10,
+          callbacks: {
+            title: items => fmt.date(items[0].label),
+            label: item => {
+              if (item.dataset.label.startsWith('_')) return null;
+              return ` ${item.dataset.label}: $${item.parsed.y.toFixed(2)}`;
+            },
+            afterBody: items => {
+              const idx = items[0].dataIndex;
+              const gap = actual[idx] - cf[idx];
+              const premB = premium[idx];
+              return [``, ` Premium: $${gap.toFixed(2)}/share  |  $${Math.round(premB)}B mkt cap`];
+            },
+          },
+        },
+        annotation: { annotations },
+      },
+      scales: {
+        x: {
+          type: 'category',
+          ticks: {
+            maxTicksLimit: 10,
+            font: { family: "'IBM Plex Mono'", size: 9 },
+            color: '#7a7670',
+            maxRotation: 0,
+            callback: (val, i) => {
+              const d = new Date(labels[i] + 'T12:00:00Z');
+              return d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+            },
+          },
+          grid: { color: 'rgba(212,208,200,0.4)', drawBorder: false },
+          border: { color: 'rgba(212,208,200,0.4)' },
+        },
+        y: {
+          position: 'right',
+          ticks: {
+            font: { family: "'IBM Plex Mono'", size: 10 },
+            color: '#7a7670',
+            callback: v => '$' + v.toFixed(0),
+          },
+          grid: { color: 'rgba(212,208,200,0.4)', drawBorder: false },
+          border: { color: 'rgba(212,208,200,0.4)' },
+        },
+      },
+    },
+  });
+
+  // ── Premium bar chart ──────────────────────────────────────────────────────
+  const premCtx = document.getElementById('premiumChart').getContext('2d');
+  if (premiumChart) premiumChart.destroy();
+  premiumChart = new Chart(premCtx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Political premium ($B)',
+        data: premium,
+        backgroundColor: premium.map(v => v > 0 ? 'rgba(192,40,31,0.55)' : 'rgba(26,58,92,0.4)'),
+        borderWidth: 0,
+        barPercentage: 1.0,
+        categoryPercentage: 1.0,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15,15,15,0.92)',
+          titleFont: { family: "'IBM Plex Mono'", size: 10 },
+          bodyFont:  { family: "'IBM Plex Mono'", size: 11 },
+          padding: 10,
+          callbacks: {
+            title: items => fmt.date(items[0].label),
+            label: item => ` Political premium: $${Math.round(item.parsed.y)}B`,
+          },
+        },
+        annotation: {},
+      },
+      scales: {
+        x: {
+          ticks: { display: false },
+          grid: { display: false },
+          border: { color: 'rgba(212,208,200,0.4)' },
+        },
+        y: {
+          position: 'right',
+          ticks: {
+            font: { family: "'IBM Plex Mono'", size: 10 },
+            color: '#7a7670',
+            callback: v => '$' + Math.round(v) + 'B',
+          },
+          grid: { color: 'rgba(212,208,200,0.4)', drawBorder: false },
+          border: { color: 'rgba(212,208,200,0.4)' },
+        },
+      },
+    },
+  });
+
+  // ── Events table ───────────────────────────────────────────────────────────
+  const tbody = document.getElementById('events-tbody');
+  tbody.innerHTML = '';
+
+  const eventDefs = [
+    { date: '2025-08-06', label: 'Sen. Cotton letter + Trump demands CEO resignation' },
+    { date: '2025-08-11', label: 'CEO Tan meets Trump at White House; tone reverses' },
+    { date: '2025-08-14', label: 'Bloomberg reports White House eyeing equity stake' },
+    { date: '2025-08-19', label: 'SoftBank announces $2B investment in Intel' },
+    { date: '2025-08-22', label: 'U.S. government takes 10% stake @ $20.47/share ($8.9B)' },
+    { date: '2025-10-01', label: 'Nvidia announces $5B investment in Intel' },
+    { date: '2026-06-18', label: 'Trump announces Apple–Intel domestic chip partnership' },
+  ];
+
+  eventDefs.forEach(ev => {
+    // find closest series entry
+    let match = series.find(d => d.date === ev.date);
+    if (!match) {
+      // find nearest
+      let best = null, bestDiff = Infinity;
+      series.forEach(d => {
+        const diff = Math.abs(new Date(d.date) - new Date(ev.date));
+        if (diff < bestDiff) { bestDiff = diff; best = d; }
+      });
+      match = best;
+    }
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${fmt.date(ev.date)}</td>
+      <td style="color:#0f0f0f">${ev.label}</td>
+      <td>${match ? fmt.usd(match.actual_price) : '—'}</td>
+      <td class="premium-cell">${match ? fmt.B(match.political_premium_B) : '—'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Auto-refresh every 5 min ─────────────────────────────────────────────────
+loadData();
+setInterval(loadData, 5 * 60 * 1000);
+</script>
+</body>
+</html>
